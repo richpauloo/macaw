@@ -1,0 +1,14 @@
+# Python packages for Macaw's speech engine (scripts/setup-engine.sh): the model export
+# and the fallback engine. These are cohere-metal's tools/requirements.txt at the
+# commit pinned in Package.swift, except transformers: the release 5.27.0 instead of
+# the git commit cc004a6 that cohere-metal tested (5.27.0 contains that commit).
+#
+# Regenerate the lock after changing this file:
+#   scripts/setup-engine.sh --relock
+transformers[torch,audio]==5.27.0
+torch==2.15.0
+torchaudio==2.11.1
+safetensors==0.8.0
+numpy==2.5.5
+huggingface-hub==2.6.0
+scipy==1.17.1
