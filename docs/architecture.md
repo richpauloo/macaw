@@ -152,6 +152,6 @@ swift scripts/make-icon.swift /tmp/icon
 iconutil -c icns /tmp/icon/AppIcon.iconset -o Resources/AppIcon.icns
 cp /tmp/icon/AppIcon.iconset/icon_256x256.png docs/icon.png
 
-swift build && .build/debug/macaw hud-preview docs/hud.png
+swift build && .build/debug/macaw hud-preview /tmp/hud.png         # the dictation window
 .build/debug/macaw shortcut-preview /tmp/shortcut.png    # the Change Shortcut… window
 ```

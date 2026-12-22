@@ -9,9 +9,7 @@
   Press <kbd>control</kbd> <kbd>.</kbd> (or double-tap <kbd>fn</kbd>), speak, press it again. Your words appear where your cursor is.
 </p>
 
-<p align="center">
-  <img src="docs/hud.png" width="720" alt="Macaw's dictation window: live text while you speak">
-</p>
+https://github.com/user-attachments/assets/21c2ee4d-a06a-422f-964b-71cf1abdf50d
 
 > [!IMPORTANT]
 > **A side project, provided as is, without warranty of any kind** (see [LICENSE](LICENSE)).
