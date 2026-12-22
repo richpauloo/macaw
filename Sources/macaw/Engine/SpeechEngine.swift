@@ -42,19 +42,33 @@ enum EngineError: Error, CustomStringConvertible {
 // MARK: Metal
 
 /// cohere-metal, in process. Throws on macOS before 26.
+///
+/// `compact` runs cohere-metal's 132 MB build of Nano (its `CompactEngine`, from the
+/// folder scripts/build-compact-model.sh writes) instead of the standard model.
 final class MetalSpeechEngine: SpeechEngine {
-    let kind = EngineKind.metal
-    let label = "Metal (cohere-metal)"
+    let kind: EngineKind
+    let label: String
     var onDeath: (() -> Void)?
-    private let engine: Engine
+    private let run: ([Float], Engine.Mode, String) throws -> String
 
-    init(modelDir: String) throws {
+    init(modelDir: String, compact: Bool = false) throws {
         // cohere-metal compiles its GPU kernels from source files it finds through
         // SwiftPM's `Bundle.module`, which calls fatalError when they're missing. Check
         // first (and that they're the files this app was built with), and fall back.
         if let problem = MetalSpeechEngine.kernelProblem() { throw EngineError.unavailable(problem) }
-        engine = try Engine(folder: URL(fileURLWithPath: modelDir, isDirectory: true))
-        _ = try? engine.keepWarm()   // compile GPU pipelines now, not at the first dictation
+        let folder = URL(fileURLWithPath: modelDir, isDirectory: true)
+        if compact {
+            kind = .compact
+            label = "Metal, 132 MB model (cohere-metal)"
+            let engine = try CompactEngine(folder: folder)   // builds its GPU pipelines as it loads
+            run = { try engine.transcribe($0, mode: $1, language: $2).text }
+        } else {
+            kind = .metal
+            label = "Metal (cohere-metal)"
+            let engine = try Engine(folder: folder)
+            _ = try? engine.keepWarm()   // compile GPU pipelines now, not at the first dictation
+            run = { try engine.transcribe($0, mode: $1, language: $2).text }
+        }
     }
 
     func stop() {}
@@ -94,7 +108,7 @@ final class MetalSpeechEngine: SpeechEngine {
 
     func transcribe(_ samples: [Float], language: String, mode: String) throws -> String {
         guard samples.count >= 1600 else { return "" }
-        return try engine.transcribe(samples, mode: Engine.Mode(rawValue: mode) ?? .clean, language: language).text
+        return try run(samples, Engine.Mode(rawValue: mode) ?? .clean, language)
     }
 }
 
@@ -220,7 +234,9 @@ enum EngineFactory {
             modelExported: fm.fileExists(atPath: paths.modelDir + "/weights.bin")
                 && fm.fileExists(atPath: paths.modelDir + "/index.json"),
             pythonReady: fm.isExecutableFile(atPath: paths.enginePython)
-                && fm.fileExists(atPath: snapshot) && helperScript() != nil)
+                && fm.fileExists(atPath: snapshot) && helperScript() != nil,
+            compactBuilt: fm.fileExists(atPath: paths.compactModelDir + "/weights.compact.bin")
+                && fm.fileExists(atPath: paths.compactModelDir + "/compact.json"))
     }
 
     /// The helper script: in the app bundle, or (debug builds) in the source tree.
@@ -265,6 +281,8 @@ enum EngineFactory {
     /// Start one engine of `kind`. Slow (seconds).
     static func start(_ kind: EngineKind, paths: Paths) throws -> SpeechEngine {
         switch kind {
+        case .compact:
+            return try MetalSpeechEngine(modelDir: paths.compactModelDir, compact: true)
         case .metal:
             return try MetalSpeechEngine(modelDir: paths.modelDir)
         case .python:
@@ -309,8 +327,10 @@ enum EngineFactory {
     /// Load the best engine the setting allows that passes the self-test. Slow (seconds):
     /// call off the main thread. If the only engine left fails the self-test it is used
     /// anyway, with a warning, rather than leaving you with none.
-    static func load(setting: String, paths: Paths) throws -> SpeechEngine {
-        let (order, problem) = EngineChoice.order(setting: setting, facts: facts(paths))
+    static func load(setting: String, model: String, paths: Paths) throws -> SpeechEngine {
+        let facts = facts(paths)
+        if let note = EngineChoice.modelNote(setting: setting, model: model, facts: facts) { logInfo(note) }
+        let (order, problem) = EngineChoice.order(setting: setting, model: model, facts: facts)
         var lastError: Error = EngineError.unavailable(problem ?? "no engine available")
         for (index, kind) in order.enumerated() {
             let engine: SpeechEngine
@@ -358,22 +378,24 @@ final class EngineHost {
     private var engine: SpeechEngine?          // only touched on `queue`
     private let paths: Paths
     private var setting = "auto"
+    private var model = "standard"
     private var generation = 0                 // main thread: bumped by every unload
     private var reloads: [Date] = []
 
     init(paths: Paths) { self.paths = paths }
 
-    /// Start loading in the background (no-op if loaded or loading with the same setting).
-    func load(setting: String) {
-        if setting != self.setting { unload() }
+    /// Start loading in the background (no-op if loaded or loading with the same settings).
+    func load(setting: String, model: String) {
+        if setting != self.setting || model != self.model { unload() }
         self.setting = setting
+        self.model = model
         switch state {
         case .loading, .ready: return
         case .unloaded, .failed: break
         }
         state = .loading
         let gen = generation
-        queue.async { [weak self] in self?.loadOnQueue(setting: setting, generation: gen) }
+        queue.async { [weak self] in self?.loadOnQueue(setting: setting, model: model, generation: gen) }
     }
 
     func unload() {
@@ -387,13 +409,13 @@ final class EngineHost {
 
     func transcribe(_ samples: [Float], language: String, mode: String,
                     completion: @escaping (Result<String, Error>) -> Void) {
-        if case .unloaded = state { load(setting: setting) }
-        if case .failed = state { load(setting: setting) }
+        if case .unloaded = state { load(setting: setting, model: model) }
+        if case .failed = state { load(setting: setting, model: model) }
         let gen = generation
         queue.async { [weak self] in
             guard let self else { return }
             let result: Result<String, Error>
-            if self.engine == nil { self.loadOnQueue(setting: self.setting, generation: gen) }
+            if self.engine == nil { self.loadOnQueue(setting: self.setting, model: self.model, generation: gen) }
             if let engine = self.engine {
                 let t0 = Date()
                 result = Result { try engine.transcribe(samples, language: language, mode: mode) }
@@ -434,15 +456,15 @@ final class EngineHost {
         logInfo("reloading the speech engine")
         After.run(2) { [weak self] in
             guard let self, self.state == .unloaded else { return }
-            self.load(setting: self.setting)
+            self.load(setting: self.setting, model: self.model)
         }
     }
 
-    private func loadOnQueue(setting: String, generation gen: Int) {
+    private func loadOnQueue(setting: String, model: String, generation gen: Int) {
         if engine != nil { return }
         let t0 = Date()
         do {
-            let e = try EngineFactory.load(setting: setting, paths: paths)
+            let e = try EngineFactory.load(setting: setting, model: model, paths: paths)
             e.onDeath = { [weak self, weak e] in
                 guard let self, let e else { return }
                 self.queue.async { self.dropOnQueue(e) }

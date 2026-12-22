@@ -51,16 +51,20 @@ and `version`.
 | `Doctor.swift`, `SelfTest.swift`, `Transcribe.swift` | the CLI roles |
 
 `Resources/macaw-engine.py` is the Python helper. `scripts/` has `build.sh`,
-`setup-engine.sh`, `smoke-test.sh` and `signing-identity.sh`.
+`setup-engine.sh`, `build-compact-model.sh` (optional), `smoke-test.sh` and `signing-identity.sh`.
 
 ## Engines
 
 | Engine | When | How |
 | --- | --- | --- |
+| `compact` | `"model": "compact"`, macOS 26+, 132 MB model built | cohere-metal's `CompactEngine`, in process: the same kernels, 2- and 3-bit trellis-coded weights |
 | `metal` | macOS 26+, model exported | cohere-metal's `Engine`, in process: hand-written Metal 4 kernels |
 | `python` | macOS 15+, or if Metal fails | `transformers`' implementation on MPS (bf16), in a helper process |
 
-`engine: "auto"` tries Metal, then Python. Each engine transcribes a known sentence when
+`engine: "auto"` tries Metal, then Python. `"model": "compact"` only ever adds the
+compact engine in front of that list (never with `engine: "python"`), so when it can't
+load or fails its self-test the fallback is exactly what the standard model would use; a
+property test checks this. Each engine transcribes a known sentence when
 it loads (`Resources/selftest.wav`, made by `say` at build time). An engine that gets it
 badly wrong is passed over if another works. On M1/M2 with macOS 26, where cohere-metal
 is untested, this means Macaw falls back to Python instead of pasting garbage.
@@ -115,6 +119,8 @@ dictation is dropped.
 | `~/Library/Logs/macaw/` (`0600` files) | `agent.log`, `engine.log`, `transcribe.log`, `selftest.log`: no dictated text |
 | `~/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0-nano` | the original model (Python engine) |
 | `~/.cache/cohere-metal/nano` | the exported model (Metal engine) |
+| `~/.cache/cohere-metal/nano-compact`, `nano-tiny` | optional: the 200 MB and 132 MB models (`scripts/build-compact-model.sh`; `nano-tiny` is the one used) |
+| `~/.cache/librispeech` | optional: the calibration speech that script downloads (`--clean` deletes it) |
 
 ## What an update could break
 

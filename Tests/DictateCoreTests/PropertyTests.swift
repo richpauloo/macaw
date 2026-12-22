@@ -311,7 +311,7 @@ final class ConfigPropertyTests: XCTestCase {
         case 0: return g.double(-1e6...1e6)
         case 1: return g.int(-100...100_000)
         case 2: return g.bool()
-        case 3: return g.pick(["auto", "metal", "python", "en", "fr", "zz", "clean", "verbatim", "main", "mouse", ""])
+        case 3: return g.pick(["auto", "metal", "python", "standard", "compact", "en", "fr", "zz", "clean", "verbatim", "main", "mouse", ""])
         case 4: return g.string(maxLength: 10)
         case 5: return NSNull()
         case 6: return (0..<g.int(0...3)).map { _ in randomValue(&g, depth: depth + 1) }
@@ -332,7 +332,7 @@ final class ConfigPropertyTests: XCTestCase {
         let keys = ["doubleTapWindow", "maxTapHold", "controlPeriod", "shortcut", "fnDoubleTap", "shortcut",
                     "transcriptTimeout", "maxRecording",
                     "pasteSettle", "keepOnClipboard", "clipboardRestoreTimeout", "recentClips",
-                    "recentRetention", "prestart", "engine", "language", "mode", "previewInterval", "hud", "nonsense"]
+                    "recentRetention", "prestart", "engine", "model", "language", "mode", "previewInterval", "hud", "nonsense"]
         forAll(1_000) { g in
             var obj: [String: Any] = [:]
             for _ in 0..<g.int(0...10) { obj[g.pick(keys)] = randomValue(&g) }
@@ -349,6 +349,7 @@ final class ConfigPropertyTests: XCTestCase {
             XCTAssertTrue((0...86_400).contains(c.recentRetention))
             XCTAssertTrue(c.previewInterval == 0 || (0.3...5).contains(c.previewInterval))
             XCTAssertTrue(Config.engines.contains(c.engine))
+            XCTAssertTrue(Config.models.contains(c.model))
             XCTAssertTrue(Config.languages.contains(c.language))
             XCTAssertTrue(Config.modes.contains(c.mode))
             XCTAssertTrue((300...4000).contains(c.hud.width))
@@ -364,7 +365,7 @@ final class ConfigPropertyTests: XCTestCase {
 
     /// Changing the shortcut from the menu keeps every other setting exactly as it was.
     func testEditingTheShortcutKeepsEverythingElse() {
-        let keys = ["doubleTapWindow", "maxTapHold", "transcriptTimeout", "engine", "language", "mode",
+        let keys = ["doubleTapWindow", "maxTapHold", "transcriptTimeout", "engine", "model", "language", "mode",
                     "previewInterval", "hud", "recentClips", "keepOnClipboard", "nonsense"]
         forAll(500) { g in
             var obj: [String: Any] = [:]
@@ -589,6 +590,45 @@ final class EngineChoicePropertyTests: XCTestCase {
             if setting == "metal" { XCTAssertFalse(engines.contains(.python)) }
             if setting == "python" { XCTAssertFalse(engines.contains(.metal)) }
             if setting != "python", engines.count == 2 { XCTAssertEqual(engines, [.metal, .python]) }
+        }
+    }
+
+    private func randomChoice(_ g: inout Gen) -> (setting: String, model: String, facts: EngineChoice.Facts) {
+        (g.pick(["auto", "metal", "python", "bogus"]), g.pick(["standard", "compact", "bogus"]),
+         EngineChoice.Facts(macOSMajor: g.int(13...30), modelExported: g.bool(), pythonReady: g.bool(), compactBuilt: g.bool()))
+    }
+
+    /// The 132 MB model is tried only when you asked for it and it can run, and then first.
+    func testCompactOnlyWhenAskedForAndUsable() {
+        forAll(2_000) { g in
+            let (setting, model, facts) = randomChoice(&g)
+            let (engines, problem) = EngineChoice.order(setting: setting, model: model, facts: facts)
+            XCTAssertEqual(problem == nil, !engines.isEmpty)
+            XCTAssertEqual(Set(engines).count, engines.count)
+            let usable = model == "compact" && setting != "python" && facts.macOSMajor >= 26 && facts.compactBuilt
+            XCTAssertEqual(engines.contains(.compact), usable)
+            if usable { XCTAssertEqual(engines.first, .compact) }
+            // A note exactly when you asked for it and it won't be used.
+            XCTAssertEqual(EngineChoice.modelNote(setting: setting, model: model, facts: facts) != nil,
+                           model == "compact" && !usable)
+        }
+    }
+
+    /// Regression: asking for the 132 MB model never changes what happens without it.
+    /// Take it out of the list (it failed to load, or its self-test) and what's left is
+    /// exactly the standard model's list, so the fallback is the engine you had before.
+    func testCompactNeverChangesTheFallback() {
+        forAll(2_000) { g in
+            let (setting, model, facts) = randomChoice(&g)
+            let standard = EngineChoice.order(setting: setting, facts: facts)
+            XCTAssertEqual(EngineChoice.order(setting: setting, model: "standard", facts: facts).engines, standard.engines)
+            let asked = EngineChoice.order(setting: setting, model: model, facts: facts)
+            XCTAssertEqual(asked.engines.filter { $0 != .compact }, standard.engines)
+            if !asked.engines.contains(.compact) { XCTAssertEqual(asked.problem, standard.problem) }
+            // Whether the compact model is built matters only to the compact model.
+            var unbuilt = facts
+            unbuilt.compactBuilt = false
+            XCTAssertEqual(EngineChoice.order(setting: setting, model: model, facts: unbuilt).engines, standard.engines)
         }
     }
 

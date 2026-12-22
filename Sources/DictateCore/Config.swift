@@ -42,6 +42,9 @@ public struct Config: Equatable {
     public var prestart: Bool = true
     /// Which engine: "auto" (Metal on macOS 26+, else Python), "metal" or "python".
     public var engine: String = "auto"
+    /// Which build of Nano the Metal engine runs: "standard" (913 MB) or "compact"
+    /// (cohere-metal's 132 MB model, built by scripts/build-compact-model.sh; macOS 26+).
+    public var model: String = "standard"
     /// Spoken language: one of `languages`, or "auto" to detect it.
     public var language: String = "en"
     /// "clean" (punctuated, no fillers) or "verbatim" (keeps "uh", repetitions).
@@ -53,6 +56,7 @@ public struct Config: Equatable {
     public init() {}
 
     public static let engines: Set<String> = ["auto", "metal", "python"]
+    public static let models: Set<String> = ["standard", "compact"]
     public static let languages: Set<String> = ["auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko",
                                                 "nl", "pl", "pt", "vi", "zh"]
     public static let modes: Set<String> = ["clean", "verbatim"]
@@ -104,7 +108,7 @@ public struct Config: Equatable {
             "doubleTapWindow", "maxTapHold", "shortcut", "fnDoubleTap", "controlPeriod",
             "transcriptTimeout", "maxRecording",
             "pasteSettle", "keepOnClipboard", "clipboardRestoreTimeout", "recentClips",
-            "recentRetention", "prestart", "engine", "language", "mode", "previewInterval", "hud",
+            "recentRetention", "prestart", "engine", "model", "language", "mode", "previewInterval", "hud",
         ]
         for key in obj.keys.sorted() where !known.contains(key) {
             warnings.append("unknown setting \(key) ignored")
@@ -149,6 +153,7 @@ public struct Config: Equatable {
             c.shortcut = .standard
         }
         choice("engine", engines, into: &c.engine)
+        choice("model", models, into: &c.model)
         choice("language", languages, into: &c.language)
         choice("mode", modes, into: &c.mode)
 

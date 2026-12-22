@@ -8,25 +8,29 @@ enum TranscribeCommand {
     static func run(_ args: [String]) -> Int32 {
         var file: String?
         var engineSetting: String?
+        var modelSetting: String?
         var liveMode = false
         var speed = 1.0
         var i = 0
         while i < args.count {
             switch args[i] {
             case "--engine": i += 1; engineSetting = i < args.count ? args[i] : nil
+            case "--model": i += 1; modelSetting = i < args.count ? args[i] : nil
             case "--live": liveMode = true
             case "--speed": i += 1; speed = i < args.count ? Double(args[i]) ?? 1 : 1
             default: file = args[i]
             }
             i += 1
         }
-        guard let file else { fputs("usage: macaw transcribe <audio file> [--engine auto|metal|python] [--live [--speed N]]\n", stderr); return 64 }
+        guard let file else { fputs("usage: macaw transcribe <audio file> [--engine auto|metal|python] [--model standard|compact] [--live [--speed N]]\n", stderr); return 64 }
         let paths = Paths.current()
         try? FileSafety.ensurePrivateDirectory(paths.logDir)
         Log.shared.open(path: paths.logDir + "/transcribe.log", mirrorToStderr: false)
         let config = Config.load(path: paths.configFile).config
         let setting = engineSetting ?? config.engine
         guard Config.engines.contains(setting) else { fputs("--engine must be auto, metal or python\n", stderr); return 64 }
+        let model = modelSetting ?? config.model
+        guard Config.models.contains(model) else { fputs("--model must be standard or compact\n", stderr); return 64 }
 
         let samples: [Float]
         do {
@@ -45,7 +49,7 @@ enum TranscribeCommand {
             default: break
             }
         }
-        host.load(setting: setting)
+        host.load(setting: setting, model: model)
 
         if !liveMode {
             host.transcribe(samples, language: config.language, mode: config.mode) { result in

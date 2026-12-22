@@ -13,7 +13,10 @@ enum SelfTestCommand {
         Log.shared.open(path: paths.logDir + "/selftest.log", mirrorToStderr: false)
         let config = Config.load(path: paths.configFile).config
         let engineSetting = setting ?? config.engine
-        guard Config.engines.contains(engineSetting) else { fputs("--engine must be auto, metal or python\n", stderr); return 64 }
+        // "compact" here means the Metal engine with the 132 MB model, and nothing else.
+        guard Config.engines.contains(engineSetting) || engineSetting == EngineKind.compact.rawValue else {
+            fputs("--engine must be auto, metal, compact or python\n", stderr); return 64
+        }
 
         var failures = 0
         func check(_ ok: Bool, _ s: String) { print("  \(ok ? "✓" : "✗") \(s)"); if !ok { failures += 1 } }
@@ -23,11 +26,22 @@ enum SelfTestCommand {
             print("  ✗ this build has no self-test clip (build it with ./install.sh or scripts/build.sh)")
             return 1
         }
+        let facts = EngineFactory.facts(paths)
+        if engineSetting == EngineKind.compact.rawValue {
+            if facts.macOSMajor < 26 {
+                check(false, "the 132 MB model needs the Metal engine, which needs macOS 26 or later")
+                return 1
+            }
+            if !facts.compactBuilt {
+                check(false, "the 132 MB model isn't built (run scripts/build-compact-model.sh)")
+                return 1
+            }
+        }
         let t0 = Date()
         let engine: SpeechEngine
         do {
             engine = try EngineFactory.start(engineSetting == "auto"
-                ? (EngineChoice.order(setting: "auto", facts: EngineFactory.facts(paths)).engines.first ?? .python)
+                ? (EngineChoice.order(setting: "auto", model: config.model, facts: facts).engines.first ?? .python)
                 : EngineKind(rawValue: engineSetting)!, paths: paths)
         } catch {
             check(false, "engine didn't load: \(describe(error))")

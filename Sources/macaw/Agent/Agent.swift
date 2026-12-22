@@ -113,7 +113,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         if config.prestart {
             After.run(0.5) { [weak self] in
                 guard let self else { return }
-                self.engine.load(setting: self.config.engine)
+                self.engine.load(setting: self.config.engine, model: self.config.model)
             }
         }
         refresh()
@@ -178,7 +178,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         live.interval = c.previewInterval
         engine.autoReload = c.prestart
         if old.shortcut != c.shortcut { applyHotKey() }
-        if old.engine != c.engine, engine.state != .unloaded { engine.load(setting: c.engine) }
+        if old.engine != c.engine || old.model != c.model, engine.state != .unloaded { engine.load(setting: c.engine, model: c.model) }
     }
 
     /// Register the dictation shortcut (not while you're choosing a new one).
@@ -270,7 +270,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         }
         if machine.phase == .idle {
             reloadConfigIfChanged()
-            if case .failed(let why) = engine.state, EngineChoice.order(setting: config.engine, facts: EngineFactory.facts(paths)).engines.isEmpty {
+            if case .failed(let why) = engine.state, EngineChoice.order(setting: config.engine, model: config.model, facts: EngineFactory.facts(paths)).engines.isEmpty {
                 notify(why)
                 return
             }
@@ -365,7 +365,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         hud.setStatus(engine.isReady ? .listening : .loadingModel, engine: engineLabel)
         hud.setMeter(level: 0, elapsed: 0)
         live.begin(id: id, source: recorder)
-        if !engine.isReady { engine.load(setting: config.engine) }
+        if !engine.isReady { engine.load(setting: config.engine, model: config.model) }
         let t = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
             guard let self, self.recorder.isRecording else { return }
             self.hud.setMeter(level: self.recorder.level, elapsed: Date().timeIntervalSince(self.recordingStarted))
@@ -426,7 +426,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         if machine.isDictating { run(machine.cancel()) }
         reloadConfigIfChanged()
         engine.unload()
-        engine.load(setting: config.engine)
+        engine.load(setting: config.engine, model: config.model)
     }
 
     // MARK: Menu actions
@@ -465,6 +465,7 @@ final class Agent: NSObject, NSApplicationDelegate {
             let template = """
             {
               "engine": "auto",
+              "model": "standard",
               "language": "en",
               "mode": "clean",
               "previewInterval": 1.0,

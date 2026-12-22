@@ -39,6 +39,16 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(c.hud.screen, "mouse")
     }
 
+    func testModel() {
+        XCTAssertEqual(Config().model, "standard")
+        XCTAssertEqual(parse(#"{"model": "compact"}"#).0.model, "compact")
+        let (c, w) = parse(#"{"model": "tiny"}"#)
+        XCTAssertEqual(c.model, "standard")
+        XCTAssertEqual(w, ["model must be one of compact, standard; using standard"])
+        // Settings files from before the 132 MB model keep working, with no warnings.
+        XCTAssertEqual(parse(#"{"engine": "metal"}"#).1, [])
+    }
+
     func testBadChoicesFallBack() {
         let (c, w) = parse(#"{"engine": "cloud", "language": "klingon", "mode": 3}"#)
         XCTAssertEqual(c.engine, "auto")

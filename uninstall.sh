@@ -28,8 +28,9 @@ rm -f "$PLIST"
 rm -rf "$APP" "$SUPPORT" "$LOGS"
 echo "Macaw has been removed."
 # Shared caches: other tools may use them, so they're listed, not deleted.
-for d in "$HOME/.cache/cohere-metal/nano" "$HOME/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0-nano"; do
-  [[ -d "$d" ]] && echo "The speech model is still in $d ($(du -sh "$d" | cut -f1)); delete it if nothing else uses it."
+for d in "$HOME/.cache/cohere-metal/nano" "$HOME/.cache/cohere-metal/nano-compact" "$HOME/.cache/cohere-metal/nano-tiny" \
+         "$HOME/.cache/librispeech" "$HOME/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0-nano"; do
+  [[ -d "$d" ]] && echo "Still on disk (speech model or its calibration audio): $d ($(du -sh "$d" | cut -f1)); delete it if nothing else uses it."
 done
 for d in "$HOME/.cache/uv" "$HOME/.local/share/uv/python"; do
   [[ -d "$d" ]] && echo "uv's cache is in $d ($(du -sh "$d" | cut -f1)); delete it if you don't use uv otherwise."

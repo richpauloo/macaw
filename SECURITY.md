@@ -36,7 +36,11 @@ protect against. Macaw is provided as is, without warranty (see [LICENSE](LICENS
   `scripts/engine-requirements.lock`, where every version and file hash is pinned
   (`--require-hashes`, wheels only, so no package code runs while installing). The
   model is downloaded at a fixed Hugging Face revision. cohere-metal is pinned to one
-  commit in `Package.swift`.
+  commit in `Package.swift` (a test checks `Package.resolved` agrees).
+- **The optional 132 MB model** (`scripts/build-compact-model.sh`) is built on your Mac
+  with the pinned cohere-metal's own tools, run from a copy of its checkout. The
+  LibriSpeech recordings it calibrates on are checked against pinned sizes and MD5s
+  before they're unpacked. It also fetches the model's `tokenizer.json` from Hugging Face.
 - **Offline at runtime.** After setup, nothing Macaw does uses the network.
 - **The Python helper is isolated** (macOS 15, or as a fallback). It runs as a
   separate process:

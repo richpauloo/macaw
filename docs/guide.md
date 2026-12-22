@@ -54,10 +54,11 @@ fall back to the default (the log says which).
 | `maxRecording` | `900` | a recording this long (seconds) is stopped and transcribed |
 | `transcriptTimeout` | `60` | give up on the final transcription after this long |
 | `engine` | `"auto"` | `"auto"`, `"metal"` (macOS 26+) or `"python"` |
+| `model` | `"standard"` | `"compact"` runs cohere-metal's 132 MB model on the Metal engine (macOS 26+; see below) |
 | `prestart` | `true` | load the speech model at login (and reload it if it stops), so dictation is instant |
 | `hud` | `{"width": 720, "height": 200, "fontSize": 15, "opacity": 1.0, "screen": "main"}` | the window; `screen` is `main` (where you're working), `mouse` or `macos-menu-bar` |
 
-Changes apply from your next dictation. Changing `engine` reloads the model.
+Changes apply from your next dictation. Changing `engine` or `model` reloads the model.
 
 ## Keeping permissions across updates
 
@@ -92,6 +93,23 @@ its 14 languages. Names and jargon are its weak spots, like most speech models.
 The menu shows it. On macOS 26 and later it's cohere-metal (native Metal kernels); on
 macOS 15 it's the same model in PyTorch, in a helper process. Both use the GPU. If
 cohere-metal fails on your Mac, Macaw uses PyTorch instead.
+
+**Can it use less memory?**
+On macOS 26 and later, yes, optionally. cohere-metal has a 132 MB build of the model
+that uses about a quarter of the GPU memory (about 225 MB instead of 965 MB) at about the
+same speed. It makes about 1 more error in 1,000 words on clean speech and about 3 more on
+noisy speech, and it was tuned on English. Nobody publishes it ready-made, so build it
+once (it downloads 650 MB of LibriSpeech recordings to calibrate on, then takes about
+5 minutes):
+
+```bash
+scripts/build-compact-model.sh            # --clean deletes the 2 GB of build files after
+```
+
+Then add `"model": "compact"` to your settings and choose **Restart Macaw**. The menu
+shows "Metal, 132 MB model". If it can't load or gets the self-test sentence wrong, Macaw
+uses the standard model and logs why. We haven't tested it ourselves yet (our test Mac is
+on macOS 15): reports welcome. On macOS 15 the setting does nothing.
 
 **Why is the download so big?**
 PyTorch (about 1 GB) plus the model twice: the original checkpoint (1.7 GB) and an

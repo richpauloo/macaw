@@ -100,6 +100,70 @@ final class EngineChoiceTests: XCTestCase {
         XCTAssertEqual(r.engines, [])
         XCTAssertTrue(r.problem!.contains("setup-engine"))
     }
+
+    // The 132 MB model (cohere-metal's CompactEngine), opted into with "model": "compact".
+
+    func testCompactFirstOn26WhenBuilt() {
+        let f = F(macOSMajor: 26, modelExported: true, pythonReady: true, compactBuilt: true)
+        XCTAssertEqual(EngineChoice.order(setting: "auto", model: "compact", facts: f).engines, [.compact, .metal, .python])
+        XCTAssertEqual(EngineChoice.order(setting: "metal", model: "compact", facts: f).engines, [.compact, .metal])
+        XCTAssertNil(EngineChoice.modelNote(setting: "auto", model: "compact", facts: f))
+    }
+
+    func testCompactIsOptIn() {
+        let f = F(macOSMajor: 27, modelExported: true, pythonReady: true, compactBuilt: true)
+        XCTAssertEqual(EngineChoice.order(setting: "auto", facts: f).engines, [.metal, .python])
+        XCTAssertEqual(EngineChoice.order(setting: "auto", model: "standard", facts: f).engines, [.metal, .python])
+        XCTAssertNil(EngineChoice.modelNote(setting: "auto", model: "standard", facts: f))
+    }
+
+    func testCompactOn15FallsBackToPython() {
+        let f = F(macOSMajor: 15, modelExported: true, pythonReady: true, compactBuilt: true)
+        let r = EngineChoice.order(setting: "auto", model: "compact", facts: f)
+        XCTAssertEqual(r.engines, [.python])
+        XCTAssertNil(r.problem)
+        XCTAssertTrue(EngineChoice.modelNote(setting: "auto", model: "compact", facts: f)!.contains("macOS 26"))
+    }
+
+    func testCompactNotBuiltUsesStandard() {
+        let f = F(macOSMajor: 26, modelExported: true, pythonReady: true, compactBuilt: false)
+        XCTAssertEqual(EngineChoice.order(setting: "auto", model: "compact", facts: f).engines, [.metal, .python])
+        XCTAssertTrue(EngineChoice.modelNote(setting: "auto", model: "compact", facts: f)!.contains("build-compact-model"))
+    }
+
+    func testPythonNeverRunsTheCompactModel() {
+        let f = F(macOSMajor: 26, modelExported: true, pythonReady: true, compactBuilt: true)
+        XCTAssertEqual(EngineChoice.order(setting: "python", model: "compact", facts: f).engines, [.python])
+        XCTAssertTrue(EngineChoice.modelNote(setting: "python", model: "compact", facts: f)!.contains("Metal engine"))
+    }
+
+    /// The compact model can run with no standard export (it doesn't read it).
+    func testCompactAloneIsEnough() {
+        let f = F(macOSMajor: 26, modelExported: false, pythonReady: false, compactBuilt: true)
+        let r = EngineChoice.order(setting: "auto", model: "compact", facts: f)
+        XCTAssertEqual(r.engines, [.compact])
+        XCTAssertNil(r.problem)
+    }
+
+    func testCompactModelFolder() {
+        XCTAssertEqual(Paths(home: "/Users/x").compactModelDir, "/Users/x/.cache/cohere-metal/nano-tiny")
+    }
+}
+
+/// Regression: the cohere-metal Macaw builds with is the one reviewed and pinned.
+final class PinTests: XCTestCase {
+    private func read(_ name: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+    }
+
+    func testPackageResolvedMatchesThePin() throws {
+        let manifest = try read("Package.swift"), resolved = try read("Package.resolved")
+        let pin = manifest.range(of: #"revision: "[0-9a-f]{40}""#, options: .regularExpression).map { String(manifest[$0].dropFirst(11).dropLast()) }
+        XCTAssertNotNil(pin, "Package.swift pins cohere-metal to an exact commit")
+        XCTAssertTrue(resolved.contains("\"revision\" : \"\(pin ?? "-")\""), "Package.resolved is at the pinned commit")
+        XCTAssertFalse(manifest.contains("branch:") || manifest.contains("from:"), "never a moving dependency")
+    }
 }
 
 final class SidecarWireTests: XCTestCase {

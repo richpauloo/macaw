@@ -29,6 +29,9 @@ public struct Paths: Equatable {
     /// The exported Cohere Transcribe Nano bundle (cohere-metal's default location,
     /// so the `cohere-metal` CLI and Macaw share one copy).
     public var modelDir: String { home + "/.cache/cohere-metal/nano" }
+    /// cohere-metal's 132 MB build of Nano (scripts/build-compact-model.sh), where
+    /// cohere-metal's tools/build_tiny.sh writes it.
+    public var compactModelDir: String { home + "/.cache/cohere-metal/nano-tiny" }
     /// Hugging Face's cache, where the original checkpoint the fallback engine reads lives.
     public var huggingFaceCache: String { home + "/.cache/huggingface" }
 }

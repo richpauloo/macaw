@@ -13,7 +13,7 @@ let package = Package(
         // Cohere Transcribe 2.0 Nano on Metal. Pinned to one reviewed commit (MIT; the
         // weights are Apache-2.0). Unofficial, single-author: review before moving the pin.
         .package(url: "https://github.com/BradleyFarquharson/cohere-metal",
-                 revision: "3ff826a9d4ffd43a42632aed550627dab60c6408"),
+                 revision: "6a63cfa0d53b4153ec0430e861e3fc058f007e48"),
     ],
     targets: [
         // Pure logic with no AppKit dependency, so it can be unit tested.

@@ -20,7 +20,7 @@ enum Doctor {
         print("\nSettings")
         if warnings.isEmpty { ok("settings file fine (or absent: defaults)") }
         for w in warnings { warn(w) }
-        info("engine \(config.engine), language \(config.language), mode \(config.mode), live text every \(config.previewInterval) s")
+        info("engine \(config.engine), model \(config.model), language \(config.language), mode \(config.mode), live text every \(config.previewInterval) s")
         info("shortcut \(config.shortcut.map { $0.display() } ?? "none"), fn double tap \(config.fnDoubleTap ? "on" : "off")")
 
         print("\nPermissions (for the app, as granted in System Settings)")
@@ -39,6 +39,12 @@ enum Doctor {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         info("macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(chip())")
         facts.modelExported ? ok("model exported: \(paths.modelDir)") : warn("model not exported (\(paths.modelDir))")
+        if facts.compactBuilt {
+            ok("132 MB model built: \(paths.compactModelDir)")
+        } else if config.model == "compact" {
+            info("132 MB model not built (\(paths.compactModelDir))")
+        }
+        if let note = EngineChoice.modelNote(setting: config.engine, model: config.model, facts: facts) { info(note) }
         if facts.macOSMajor >= 26 {
             if let problem = MetalSpeechEngine.kernelProblem() {
                 warn("Metal engine: \(problem)")
@@ -63,7 +69,7 @@ enum Doctor {
         EngineFactory.selfTestClip() != nil
             ? ok("self-test clip present (macaw selftest)")
             : info("no self-test clip in this build (engines aren't checked on a known sentence)")
-        let (order, problem) = EngineChoice.order(setting: config.engine, facts: facts)
+        let (order, problem) = EngineChoice.order(setting: config.engine, model: config.model, facts: facts)
         if let problem {
             fail(problem)
         } else {

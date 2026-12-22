@@ -55,7 +55,7 @@ speak() { say -v "$VOICE" -o "$1" --file-format=WAVE --data-format=LEI16@16000 "
 section "Unit and property tests"
 check "swift test (DictateCore, including property tests)" swift test
 check "Python engine protocol property tests" "$PY" -I Tests/engine/test_engine_protocol.py
-check "shell scripts parse" bash -n install.sh uninstall.sh scripts/build.sh scripts/setup-engine.sh scripts/signing-identity.sh
+check "shell scripts parse" bash -n install.sh uninstall.sh scripts/build.sh scripts/setup-engine.sh scripts/signing-identity.sh scripts/build-compact-model.sh
 
 # ------------------------------------------------------------------------------
 section "App bundle"
@@ -101,6 +101,22 @@ else
   else fail "Metal engine failed oddly on macOS $MAJOR"; sed 's/^/      /' "$WORK/out"; fi
 fi
 
+# The 132 MB model (opt-in, "model": "compact").
+TINY="$HOME/.cache/cohere-metal/nano-tiny"
+if (( MAJOR >= 26 )) && [[ -f "$TINY/weights.compact.bin" ]]; then
+  check "selftest --engine compact (132 MB model)" "$EXE" selftest --engine compact
+elif (( MAJOR >= 26 )); then
+  pass "132 MB model not built (scripts/build-compact-model.sh); its own check skipped"
+else
+  if "$EXE" selftest --engine compact >"$WORK/out" 2>&1; then fail "the 132 MB model should refuse macOS $MAJOR"
+  elif grep -q "macOS 26" "$WORK/out"; then pass "132 MB model refuses macOS $MAJOR cleanly"
+  else fail "132 MB model failed oddly on macOS $MAJOR"; sed 's/^/      /' "$WORK/out"; fi
+  if scripts/build-compact-model.sh >"$WORK/out" 2>&1; then fail "build-compact-model.sh should refuse macOS $MAJOR"
+  elif grep -q "macOS 26" "$WORK/out" && [[ ! -d "$HOME/Library/Application Support/macaw/compact-build" ]]; then
+    pass "build-compact-model.sh refuses macOS $MAJOR before downloading or building anything"
+  else fail "build-compact-model.sh failed oddly on macOS $MAJOR"; sed 's/^/      /' "$WORK/out"; fi
+fi
+
 if [[ -z "$VOICE" ]]; then
   fail "no English system voice for the test clips (System Settings › Accessibility › Spoken Content)"
 else
@@ -137,6 +153,16 @@ wav(sys.argv[2], [r.gauss(0, 0.05) for _ in range(48000)])
       fail "transcribe $clip"; sed 's/^/      /' "$WORK/$clip.err"
     fi
   done
+
+  # Asking for the 132 MB model must never cost a dictation: wherever it can't run,
+  # the standard model transcribes instead.
+  if "$EXE" transcribe "$WORK/short.wav" --model compact >"$WORK/compact.txt" 2>"$WORK/compact.err"; then
+    R="$(recall "$SHORT" "$(cat "$WORK/compact.txt")")"
+    at_least "$R" 0.85 && pass "transcribe --model compact: $R of words ($(sed -n 's/^engine: \(.*\) (loaded.*/\1/p' "$WORK/compact.err"))" \
+                       || { fail "transcribe --model compact: only $R of words"; sed 's/^/      /' "$WORK/compact.txt"; }
+  else
+    fail "transcribe --model compact"; sed 's/^/      /' "$WORK/compact.err"
+  fi
 
   if "$EXE" transcribe "$WORK/long.wav" --live --speed 2 >"$WORK/live.txt" 2>"$WORK/live.err"; then
     UPDATES="$(grep -c '^\[' "$WORK/live.txt")"

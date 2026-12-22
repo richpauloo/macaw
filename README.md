@@ -98,6 +98,7 @@ tells you where it is.
 | --- | --- |
 | Apple Silicon, macOS 15 | **Tested** (M1 Max, macOS 15.6). Runs the model with PyTorch on the GPU. |
 | Apple Silicon, macOS 26 or later | **Should work, not yet tested by us.** Uses [cohere-metal](https://github.com/BradleyFarquharson/cohere-metal), a faster native engine that its author tests on M3, M4 and M5 chips with macOS 27. On M1 and M2 it's untested. If it fails or gets the self-test sentence wrong, Macaw falls back to the PyTorch engine on its own. |
+| Apple Silicon, macOS 26+, with the 132 MB model | **Optional, not yet tested by us.** cohere-metal's smaller build of the model uses about a quarter of the GPU memory at about the same speed, with about 1 more error in 1,000 words (English-tuned). Build it once with `scripts/build-compact-model.sh`, then set `"model": "compact"` ([guide](docs/guide.md#can-it-use-less-memory)). If it can't load or fails the self-test, Macaw uses the standard model. |
 | Intel Mac | No. The engines need Apple Silicon. |
 | Windows, Linux | No. Macaw is built on macOS-only parts (the menu bar, Accessibility, keyboard events). The model itself runs elsewhere, but that would be a different app. |
 
